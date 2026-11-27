@@ -30,6 +30,13 @@ export default function ExplanationPanel({ result }) {
     probabilityRange.lowest && probabilityRange.highest
       ? probabilityRange.highest.probability - probabilityRange.lowest.probability
       : Number(agreement.probability_spread) || 0;
+  const middleVotes = probabilityRange.lowest && probabilityRange.highest
+    ? votes.filter(
+        (vote) =>
+          vote.model !== probabilityRange.lowest.model &&
+          vote.model !== probabilityRange.highest.model
+      )
+    : [];
   const shap = explanation.meta_learner_explanation || {};
   const modelVisuals = Object.entries(visual.models || {});
   const features = shap.features || [];
@@ -227,6 +234,18 @@ export default function ExplanationPanel({ result }) {
                 ).toFixed(1)}% = {(probabilitySpread * 100).toFixed(1)} percentage
                 points
               </p>
+              {middleVotes.length > 0 && (
+                <p className="mt-2 text-sm text-on-surface-variant">
+                  {middleVotes.map((vote, index) => (
+                    <span key={vote.model}>
+                      {index > 0 && "; "}
+                      {vote.model} ({
+                        (Number(vote.malignancy_probability) * 100).toFixed(1)
+                      }%) also falls within this range, so it does not change the spread.
+                    </span>
+                  ))}
+                </p>
+              )}
             </div>
           ) : (
             <p className="mb-5 text-sm text-on-surface">
