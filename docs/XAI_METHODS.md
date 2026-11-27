@@ -1,5 +1,80 @@
 # Explainability and meta-learner validation
 
+## XAI shown in the diagnosis page
+
+The diagnosis page generates the full explanation on demand after an image has
+been saved as a prediction. When the user selects **Explain This Result**, the
+UI sends `POST /api/history/<prediction_id>/explain/`. The API generates the
+explanation for that saved prediction, stores the structured payload in
+`Prediction.explanation_data`, and returns it to the page. A current cached
+`xai-v2` payload is reused on later requests. Explanation generation does not
+retrain or change any model, prediction, probability, or verdict.
+
+The **Why this result?** panel presents three complementary views:
+
+1. **Image evidence with class-targeted Grad-CAM.** Each of the three
+   PSO-selected CNNs generates a heatmap for the same final predicted class.
+   The app overlays each heatmap on the uploaded image. It also resizes the
+   normalized maps to a common image size and combines them using the models'
+   fusion weights to produce an ensemble-consensus map. Highlighted areas show
+   image regions that influenced a CNN's class score. They do not outline or
+   segment a tumour.
+2. **Meta-learner evidence with TreeSHAP.** TreeSHAP explains how the saved
+   prediction's CNN probability inputs and late-fusion probability contributed
+   to the GradientBoostingClassifier's malignant-class decision. Positive
+   contributions move the fitted model's decision toward malignant; negative
+   contributions move it toward benign. The page lists each feature's input
+   probability and contribution, along with the final malignancy probability
+   and the explanation output space.
+3. **Base-model agreement.** The page shows each CNN's malignancy probability
+   and individual vote, how many votes support the final ensemble class, and
+   the probability spread (maximum minus minimum). This describes agreement
+   among these models. It is not a measure of accuracy, calibration, or
+   clinical certainty.
+
+For the deployed four-feature baseline, TreeSHAP uses tree-path-dependent
+perturbation in raw decision-score space because the late-fusion feature is an
+exact deterministic average of the three CNN probabilities. Independently
+perturbing it could create combinations the prediction pipeline cannot
+produce. The app checks the SHAP reconstruction against the estimator's
+`decision_function` and labels the values as raw decision-score units. These
+values must not be described as probability changes. The page shows the
+additivity-check result when available. The alternative three-feature
+candidate is not deployed; its separate SHAP behavior is described below.
+
+The application also includes the cached XAI evidence in generated PDF
+prediction reports. Heatmap image files are saved under
+`MEDIA_ROOT/explanations/`; structured values and image URLs are associated
+with the prediction record.
+
+### Plain-language explanation for a report
+
+BreastVisionAI provides a case-level explanation for a saved image prediction.
+The three selected CNN models each produce a Grad-CAM heatmap for the final
+predicted class, highlighting image regions that influenced their outputs.
+The application combines the normalized heatmaps with the ensemble fusion
+weights to create a consensus visualization. TreeSHAP then describes how the
+CNN malignancy probabilities and their late-fusion value influenced the
+Gradient Boosting meta-learner's final decision. Positive SHAP contributions
+support the malignant direction and negative contributions support the benign
+direction. A separate agreement summary reports the individual CNN votes and
+their probability spread. These explanations describe the fitted models'
+behavior; Grad-CAM is not tumour segmentation, SHAP is not causal evidence,
+and model agreement does not establish clinical certainty.
+
+### Short presentation summary
+
+- **Grad-CAM:** highlights image regions influencing each selected CNN's
+  predicted class; a fusion-weighted consensus map summarizes their visual
+  evidence.
+- **TreeSHAP:** shows how the CNN probabilities and late-fusion input move the
+  Gradient Boosting decision toward malignant or benign. The deployed model's
+  contributions are raw decision-score units.
+- **Agreement:** reports the CNN votes and probability spread to show whether
+  the component models support the same final class.
+- **Scope:** the methods explain model behavior. Heatmaps are not tumour
+  boundaries, and agreement is not accuracy or clinical certainty.
+
 ## Active baseline
 
 The deployed model remains the four-input GradientBoostingClassifier. Its

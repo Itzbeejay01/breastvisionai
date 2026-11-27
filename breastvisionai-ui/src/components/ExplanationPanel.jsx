@@ -9,6 +9,27 @@ export default function ExplanationPanel({ result }) {
 
   const visual = explanation.visual_evidence || {};
   const agreement = explanation.model_agreement || {};
+  const votes = agreement.votes || [];
+  const probabilityRange = votes.reduce(
+    (range, vote) => {
+      const probability = Number(vote.malignancy_probability) || 0;
+      return {
+        lowest:
+          !range.lowest || probability < range.lowest.probability
+            ? { model: vote.model, probability }
+            : range.lowest,
+        highest:
+          !range.highest || probability > range.highest.probability
+            ? { model: vote.model, probability }
+            : range.highest,
+      };
+    },
+    { lowest: null, highest: null }
+  );
+  const probabilitySpread =
+    probabilityRange.lowest && probabilityRange.highest
+      ? probabilityRange.highest.probability - probabilityRange.lowest.probability
+      : Number(agreement.probability_spread) || 0;
   const shap = explanation.meta_learner_explanation || {};
   const modelVisuals = Object.entries(visual.models || {});
   const features = shap.features || [];
@@ -184,15 +205,45 @@ export default function ExplanationPanel({ result }) {
             Base-model agreement
           </h3>
           <p className="font-body-sm text-body-sm text-on-surface-variant mt-2 mb-6">
-            Probability spread:{" "}
-            {((agreement.probability_spread ?? 0) * 100).toFixed(1)} percentage
-            points. Support for the final model prediction:{" "}
-            {agreement.support_count ?? 0}/{agreement.total_models ?? 0}. This
-            is model agreement, not model accuracy or clinical certainty.
+            The probability spread is the gap between the highest and lowest
+            malignancy estimates from the base models. A larger gap means the
+            models differ more in their estimates.
+          </p>
+
+          {probabilityRange.lowest && probabilityRange.highest ? (
+            <div className="mb-5 rounded-lg bg-surface-container-low p-4">
+              <p className="text-sm text-on-surface">
+                Lowest: <strong>{probabilityRange.lowest.model}</strong> at{" "}
+                {(probabilityRange.lowest.probability * 100).toFixed(1)}%
+                <span className="mx-2" aria-hidden="true">→</span>
+                Highest: <strong>{probabilityRange.highest.model}</strong> at{" "}
+                {(probabilityRange.highest.probability * 100).toFixed(1)}%
+              </p>
+              <p className="mt-2 text-sm font-medium text-on-surface">
+                Difference: {(
+                  probabilityRange.highest.probability * 100
+                ).toFixed(1)}% − {(
+                  probabilityRange.lowest.probability * 100
+                ).toFixed(1)}% = {(probabilitySpread * 100).toFixed(1)} percentage
+                points
+              </p>
+            </div>
+          ) : (
+            <p className="mb-5 text-sm text-on-surface">
+              Probability spread: {(probabilitySpread * 100).toFixed(1)} percentage
+              points.
+            </p>
+          )}
+
+          <p className="mb-4 text-sm text-on-surface-variant">
+            Model votes: {agreement.support_count ?? 0} of {agreement.total_models ?? 0}{" "}
+            support the final prediction. This count is separate from the
+            probability spread. It describes model agreement, not model accuracy
+            or clinical certainty.
           </p>
 
           <div className="space-y-3">
-            {(agreement.votes || []).map((vote) => (
+            {votes.map((vote) => (
               <div
                 key={vote.model}
                 className="rounded-lg border border-outline-variant/30 p-4 flex items-center justify-between gap-4"
